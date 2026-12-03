@@ -1,7 +1,7 @@
 <% content_for :title, "Настройки - RPI" %>
 <% content_for :body_class, "page-shell settings-page" %>
 <% content_for :head do %>
-  <%= javascript_include_tag "music", defer: true %>
+  <%= javascript_include_tag "music", type: "module" %>
 <% end %>
 
 <main class="settings-screen">

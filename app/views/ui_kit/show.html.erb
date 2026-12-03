@@ -1,7 +1,7 @@
 <% content_for :title, "UI Kit - RPI" %>
 <% content_for :ui_lab_enabled, "true" %>
 <% content_for :head do %>
-  <%= javascript_include_tag "music", defer: true %>
+  <%= javascript_include_tag "music", type: "module" %>
 <% end %>
 <main class="kit-screen">
   <header class="kit-header">

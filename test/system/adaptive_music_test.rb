@@ -22,6 +22,7 @@ class AdaptiveMusicTest < ApplicationSystemTestCase
     assert_selector "turbo-cable-stream-source[connected]", visible: :all
     find(".scene-card").click
     assert_music("contextState", "running")
+    assert_music("layers", [ "calm" ])
   end
 
   def assert_music(key, expected)
@@ -33,20 +34,24 @@ class AdaptiveMusicTest < ApplicationSystemTestCase
     expected.is_a?(Numeric) ? assert_in_delta(expected, actual, 0.000001) : assert_equal(expected, actual)
   end
 
-  test "real Web Audio renders all six scores as distinct finite non-clipping audio" do
+  test "all six rendered MIDI tracks are served and decode to distinct audio" do
     result = page.evaluate_async_script(<<~JS)
       var done = arguments[0];
       (async function() {
         var results = [];
-        for (var mood of Object.keys(window.RpiMusic.soundtracks)) {
-          var buffer = await window.RpiMusic.renderPreview(mood, 4);
+        var decoder = new OfflineAudioContext(1, 1, 32000);
+        var tracks = JSON.parse(document.querySelector('[data-game]').dataset.musicTracks);
+        for (var [mood, url] of Object.entries(tracks)) {
+          var response = await fetch(url);
+          if (!response.ok) throw new Error('Missing track: ' + mood);
+          var buffer = await decoder.decodeAudioData(await response.arrayBuffer());
           var samples = buffer.getChannelData(0), peak = 0, energy = 0, fingerprint = 0;
           for (var i = 0; i < samples.length; i++) {
             if (!Number.isFinite(samples[i])) throw new Error('Non-finite audio');
             peak = Math.max(peak, Math.abs(samples[i])); energy += samples[i] * samples[i];
             if (i % 101 === 0) fingerprint += samples[i] * (i % 17 + 1);
           }
-          results.push({mood:mood,peak:peak,rms:Math.sqrt(energy/samples.length),fingerprint:fingerprint});
+          results.push({mood:mood,peak:peak,rms:Math.sqrt(energy/samples.length),fingerprint:fingerprint,duration:buffer.duration});
         }
         done({results:results});
       })().catch(function(error) { done({error:String(error)}); });
@@ -58,6 +63,7 @@ class AdaptiveMusicTest < ApplicationSystemTestCase
       assert_operator score["peak"], :<, 0.98, score["mood"]
     end
     assert_equal 6, result["results"].map { |r| r["fingerprint"].round(4) }.uniq.size
+    assert_in_delta 16, result["results"].find { |r| r["mood"] == "victory" }["duration"], 0.1
     assert_music("contextsCreated", 1)
   end
 

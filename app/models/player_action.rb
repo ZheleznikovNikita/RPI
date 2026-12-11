@@ -34,6 +34,14 @@ class PlayerAction < ApplicationRecord
       changes = Storytelling::StatChanges.parse(source.response_payload)
       update!(status: :completed)
       game_session.add_summary!(content: summary, through_position: position)
+      if source.response_payload["possible"] != false
+        game_session.inventory.award!(source.response_payload["item_grants"])
+        scene_tags = SceneBackgrounds.normalize(source.response_payload["scene"])
+        if scene_tags.present?
+          scene = scene_tags["location"] && scene_tags["location"] != game_session.current_scene["location"] ? {} : game_session.current_scene
+          game_session.scene_context = scene.merge(scene_tags)
+        end
+      end
       game_session.update!(health: (game_session.health + changes.fetch("health_delta")).clamp(0, 100),
         stamina: (game_session.stamina + changes.fetch("stamina_delta")).clamp(0, 100),
         **game_session.music_attributes_for(source.response_payload))

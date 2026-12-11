@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_25_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_11_120000) do
   create_table "ai_requests", force: :cascade do |t|
     t.integer "player_action_id", null: false
     t.string "purpose", null: false
@@ -42,6 +42,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_120000) do
     t.text "opening_scene", default: "Дорога тонет в тёплом тумане. Впереди — старые ворота. Как вы поступите?", null: false
     t.string "music_mood", default: "calm", null: false
     t.datetime "music_mood_changed_at"
+    t.json "scene_context", default: {}, null: false
     t.index ["user_id"], name: "index_game_sessions_on_user_id"
     t.index ["user_id"], name: "one_active_game_session_per_user", unique: true, where: "status = 'active'"
     t.check_constraint "health BETWEEN 0 AND 100", name: "adventures_health_range"
@@ -65,6 +66,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_25_120000) do
     t.integer "quantity", default: 1, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "template", default: "misc", null: false
+    t.string "icon_material", default: "plain", null: false
+    t.boolean "reserved", default: false, null: false
     t.index ["inventory_id", "code"], name: "index_inventory_items_on_inventory_id_and_code", unique: true
     t.index ["inventory_id"], name: "index_inventory_items_on_inventory_id"
     t.check_constraint "quantity BETWEEN 1 AND 1000000", name: "inventory_items_quantity_range"

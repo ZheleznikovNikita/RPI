@@ -53,7 +53,23 @@ module Storytelling
       тяжестей и силовое освобождение требуют requires_exertion=true, даже если
       игрок просит не тратить силы. Разговор, ожидание, осмотр и отдых обычно false.
       Если последствия обнуляют HP, опиши поражение: прохождение завершается.
-      Не меняй инвентарь и не утверждай получение или расход предметов как механику.
+      inventory — фактические вещи игрока. Не разрешай применение отсутствующего
+      предмета. Сюжетное применение ключа, инструмента или документа опиши в narration
+      и summary. Не расходуй предметы и не выполняй лечение зельем через сюжет:
+      расходники применяются в инвентаре.
+      Если игрок действительно приобрёл предмет в рамках хода, добавь item_grants
+      (до 3 объектов). Укажи только template, name, description, quantity, icon и effect.
+      Разрешённые пары template/effect: potion/heal, ration/restore_stamina,
+      key/contextual, tool/contextual, document/contextual, misc/none.
+      quantity — целое 1–20 для potion/ration, 1 для остальных. icon — объект
+      {"material":"plain"}; доступны plain, silver, gold, wood. Эффекты фиксированы,
+      не добавляй способы их исполнения. При том же расходнике используй то же название.
+      Не выдавай предмет повторно, если он лишь упомянут или уже у игрока.
+      При смене локации, времени или погоды добавь scene только с изменившимися тегами.
+      scene_context содержит прежние теги. location: gate, castle, village, forest,
+      tunnel, mountain, river, coast, road, ruins, interior, tower, clearing, other.
+      time: dawn, day, dusk, night. weather: clear, cloudy, fog, rain, snow.
+      При переходе в новую локацию укажи все известные теги. Не добавляй URL и пути.
       При possible=false narration начинается с «Действие невозможно.» и кратко
       объясняет причину; мир не меняется и обе delta равны 0. При possible=true summary обновляет краткую
       память всей истории, включая важные прежние факты, до 1200 символов.
@@ -70,7 +86,7 @@ module Storytelling
 
     def call(payload:)
       body = {
-        model: MODEL, stream: false, max_tokens: 1000,
+        model: MODEL, stream: false, max_tokens: 1600,
         reasoning: { effort: "none" }, response_format: { type: "json_object" },
         provider: { only: [ ROUTE ], allow_fallbacks: false },
         messages: [ { role: "system", content: INSTRUCTIONS },
@@ -107,7 +123,12 @@ module Storytelling
       memory = result["possible"] ? result.fetch("summary").strip : payload["summary"].presence || payload["scene"].presence || StartingScenes::DEFAULT.fetch(:intro)
       changes = changes.transform_values { 0 } unless result["possible"]
       mood = MusicMood.normalize(result["possible"] ? result["music_mood"] : nil, fallback: payload["music_mood"])
-      { "narration" => text, "summary" => memory, "music_mood" => mood }.merge(changes)
+      response = { "narration" => text, "summary" => memory, "music_mood" => mood }.merge(changes)
+      if result["possible"]
+        response["item_grants"] = ItemCatalog.grants(result["item_grants"]) if result.key?("item_grants")
+        response["scene"] = SceneBackgrounds.normalize(result["scene"]) if result.key?("scene")
+      end
+      response
     rescue JSON::ParserError, KeyError, NoMethodError, TypeError
       raise Error, "invalid_response"
     rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout

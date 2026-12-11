@@ -21,6 +21,10 @@ class GameSession < ApplicationRecord
     story_summaries.order(version: :desc).first
   end
 
+  def current_scene
+    scene_context.presence || SceneBackgrounds.opening(title)
+  end
+
   def current_music_mood(now: Time.current)
     return "calm" if music_mood == "victory" && (!music_mood_changed_at || now >= music_mood_changed_at + Storytelling::MusicMood::VICTORY_SECONDS)
 

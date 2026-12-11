@@ -63,6 +63,11 @@ module Storytelling
         request = action.request_ai!(purpose: "narration", provider: @provider.name, model_identifier: @provider.model_identifier,
           payload: { "command" => command, "summary" => game.summary, "history" => history,
             "scene" => game.opening_scene, "scene_title" => game.title,
+            "scene_context" => game.current_scene,
+            "inventory" => game.inventory.inventory_items.carried.order(:id).limit(Inventory::CAPACITY).map do |item|
+              { "name" => item.name, "description" => item.description, "template" => item.template,
+                "quantity" => item.quantity }
+            end,
             "music_mood" => game.current_music_mood,
             "player_stats" => { "health" => game.health, "stamina" => game.stamina } })
         game.touch

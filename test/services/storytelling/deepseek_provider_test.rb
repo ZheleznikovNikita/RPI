@@ -11,6 +11,27 @@ class Storytelling::DeepseekProviderTest < ActiveSupport::TestCase
     { "possible" => true, "narration" => "Страж ждёт ответа.", "summary" => "Путник встретил стража.", "health_delta" => 0, "stamina_delta" => 0, "requires_exertion" => false }
   end
 
+  test "infer a cave scene when the narration moved underground but scene tags are missing or stale" do
+    before = { "scene_context" => { "location" => "tower", "time" => "night" } }
+    [
+      { "narration" => "В пещере тихо, лишь изредка осыпается мелкий камень." },
+      { "narration" => "Вы спустились в ледяную пещеру.", "scene" => { "location" => "tower", "time" => "night" } }
+    ].each do |result|
+      provider = Storytelling::DeepseekProvider.new(api_key: "test", transport: ->(_) { reply(valid_result.merge(result)) })
+      assert_equal({ "location" => "tunnel" }, provider.call(payload: before)["scene"])
+    end
+  end
+
+  test "a mentioned destination or a rejected action does not change the scene" do
+    [
+      { "narration" => "Страж показывает путь в пещеру." },
+      { "possible" => false, "narration" => "Вы вошли в пещеру.", "scene" => { "location" => "tunnel" } }
+    ].each do |result|
+      provider = Storytelling::DeepseekProvider.new(api_key: "test", transport: ->(_) { reply(valid_result.merge(result)) })
+      assert_nil provider.call(payload: {})["scene"]
+    end
+  end
+
   test "request selects Polza model and exact provider without forwarding credentials or user instructions as system" do
     captured = nil
     provider = Storytelling::DeepseekProvider.new(api_key: "not-a-real-key", transport: ->(body) { captured = body; reply(valid_result) })

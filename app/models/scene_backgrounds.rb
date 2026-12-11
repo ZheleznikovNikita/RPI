@@ -29,6 +29,20 @@ module SceneBackgrounds
     "weather" => %w[clear cloudy fog rain snow]
   }.freeze
   OPENINGS = %w[gate forest-deep winter castle-night ruin clearing village tower-night village forest].freeze
+  # Match completed movement in the narration, rather than a destination mentioned in the command.
+  ARRIVAL = /(?:\A|[.!?]\s+)вы\s+(?:вошли|входите|зашли|заходите|спустились|спускаетесь|поднялись|поднимаетесь|вышли|выходите|попали|попадаете|оказались|оказываетесь)\s+(?:в|во|на|к)\s+([^.!?;,]+)/i
+  ARRIVAL_LOCATIONS = {
+    /\A(?:ночной |тёмный |густой )?лес\b/i => "forest",
+    /\A(?:глубокую |тёмную |ледяную )?(?:пещеру|тоннель|туннель|подземелье|подвал|подземный проход)\b/i => "tunnel",
+    /\A(?:деревню|поселение)\b/i => "village",
+    /\A(?:город|крепость|замок)\b/i => "castle",
+    /\A(?:башню|башне)\b/i => "tower",
+    /\A(?:таверну|трактир|комнату|библиотеку|зал)\b/i => "interior",
+    /\A(?:поляну|просеку)\b/i => "clearing",
+    /\A(?:руины|развалины)\b/i => "ruins",
+    /\A(?:дорогу|тракт|перекрёсток)\b/i => "road"
+  }.freeze
+  CAVE_DESCRIPTION = /(?:\A|[.!?]\s+)(?:в пещере\s+(?:тихо|темно|холодно|тепло|сыро)|пещера\s+(?:затихает|содрогается))\b/i
 
   def self.opening(title)
     index = StartingScenes::SCENES.index { |scene| scene[:title] == title }
@@ -43,6 +57,20 @@ module SceneBackgrounds
     TAGS.each_with_object({}) do |(tag, options), tags|
       tags[tag] = value[tag] if options.include?(value[tag])
     end
+  end
+
+  def self.reply_context(value, narration:, previous:)
+    tags = normalize(value)
+    previous = normalize(previous)
+    return tags if tags["location"] && tags["location"] != previous["location"]
+
+    destination = narration.scan(ARRIVAL).reverse_each.filter_map do |(phrase)|
+      ARRIVAL_LOCATIONS.find { |pattern, _| pattern.match?(phrase) }&.last
+    end.first
+    destination ||= "tunnel" if CAVE_DESCRIPTION.match?(narration)
+    return tags unless destination && destination != previous["location"]
+
+    { "location" => destination }
   end
 
   def self.select(context)

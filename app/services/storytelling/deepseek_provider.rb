@@ -65,15 +65,18 @@ module Storytelling
       {"material":"plain"}; доступны plain, silver, gold, wood. Эффекты фиксированы,
       не добавляй способы их исполнения. При том же расходнике используй то же название.
       Не выдавай предмет повторно, если он лишь упомянут или уже у игрока.
-      При смене локации, времени или погоды добавь scene только с изменившимися тегами.
+      В каждом допустимом ходе обязательно верни scene с текущим location, даже если
+      герой не перемещался. Описывай место, где герой оказался к концу narration,
+      а не отправную точку. Например, если герой спустился из башни в пещеру,
+      верни {"location":"tunnel"}, даже если пещера находится под той же башней.
       scene_context содержит прежние теги. location: gate, castle, village, forest,
       tunnel, mountain, river, coast, road, ruins, interior, tower, clearing, other.
       time: dawn, day, dusk, night. weather: clear, cloudy, fog, rain, snow.
-      При переходе в новую локацию укажи все известные теги. Не добавляй URL и пути.
+      Добавляй time и weather, когда они известны. Не добавляй URL и пути.
       При possible=false narration начинается с «Действие невозможно.» и кратко
       объясняет причину; мир не меняется и обе delta равны 0. При possible=true summary обновляет краткую
       память всей истории, включая важные прежние факты, до 1200 символов.
-      Пример JSON: {"possible":true,"narration":"Страж приоткрывает ворота и просит назвать себя.","summary":"Путник у ворот крепости. Страж ждёт его имени.","health_delta":0,"stamina_delta":0,"requires_exertion":false,"music_mood":"calm"}
+      Пример JSON: {"possible":true,"narration":"Страж приоткрывает ворота и просит назвать себя.","summary":"Путник у ворот крепости. Страж ждёт его имени.","health_delta":0,"stamina_delta":0,"requires_exertion":false,"music_mood":"calm","scene":{"location":"gate"}}
     TEXT
 
     def initialize(api_key:, transport: nil)
@@ -126,7 +129,8 @@ module Storytelling
       response = { "narration" => text, "summary" => memory, "music_mood" => mood }.merge(changes)
       if result["possible"]
         response["item_grants"] = ItemCatalog.grants(result["item_grants"]) if result.key?("item_grants")
-        response["scene"] = SceneBackgrounds.normalize(result["scene"]) if result.key?("scene")
+        scene = SceneBackgrounds.reply_context(result["scene"], narration: text, previous: payload["scene_context"])
+        response["scene"] = scene if scene.present?
       end
       response
     rescue JSON::ParserError, KeyError, NoMethodError, TypeError

@@ -56,24 +56,25 @@ class InventorySceneSystemTest < ApplicationSystemTestCase
     page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
   end
 
-  test "an accepted story turn changes the picture and reload preserves it" do
+  test "narrated change without scene tags replaces the picture and reload preserves it" do
     previous = Rails.configuration.x.narration_provider
-    provider = Object.new
-    def provider.name = "scene-test"
-    def provider.model_identifier = "stub"
-    def provider.call(payload:)
-      { "narration" => "Вы вошли в ночной лес.", "summary" => "Ночной лес", "scene" => { "location" => "forest", "time" => "night" } }
-    end
+    @game.update!(scene_context: { "location" => "tower", "time" => "night" })
+    result = { possible: true, requires_exertion: false, narration: "Вы спустились в ледяную пещеру.",
+      summary: "Игрок спустился с башни в пещеру.", health_delta: 0, stamina_delta: 0 }
+    body = JSON.generate(choices: [ { finish_reason: "stop", message: { content: JSON.generate(result) } } ])
+    response = Struct.new(:code, :body).new("200", body)
+    provider = Storytelling::DeepseekProvider.new(api_key: "test", transport: ->(_) { response })
     Rails.configuration.x.narration_provider = provider
     visit game_path
+    assert_selector "img[data-scene-background][src*='tower-night']"
     assert_selector "turbo-cable-stream-source[connected]", visible: :all
-    fill_in "Команда игрока", with: "Войти в лес"
+    fill_in "Команда игрока", with: "Спуститься в пещеру"
     click_button "Отправить"
     assert_text "Рассказчик готовит ответ"
     perform_enqueued_jobs
-    assert_selector "img[data-scene-background][src*='forest-night']"
+    assert_selector "img[data-scene-background][src*='tunnel']"
     refresh
-    assert_selector "img[data-scene-background][src*='forest-night']"
+    assert_selector "img[data-scene-background][src*='tunnel']"
   ensure
     Rails.configuration.x.narration_provider = previous
   end

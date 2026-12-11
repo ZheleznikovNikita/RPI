@@ -1,7 +1,8 @@
 module Storytelling
   module InventorySpends
-    LOSS = /(?:\A|[.!?]\s+)вы\s+(?:бросаете|швыряете|кидаете|выбрасываете|оставляете)\s+([^.!?;,]+)/i
+    LOSS = /(?:\A|[.!?]\s+)вы\s+(?:бросаете|швыряете|кидаете|выбрасываете|оставляете)\s+([^.!?;]+?)(?=\s+(?:в|во|на|под|за|у|около|возле|к|из)\s|[,.;!?]|\z)/i
     RECOVERY = /\b(?:подбираете|поднимаете|возвращаете|забираете|ловите|поймали|подобрали|возвращается|удерживаете|остаётся у вас)\b/i
+    ALL_ITEMS = /\A(?:все (?:свои )?(?:вещи|предметы)|вс[её] содержимое рюкзака)\z/
 
     def self.parse(value)
       return [] if value.nil?
@@ -31,22 +32,44 @@ module Storytelling
           raise ArgumentError, "Inventory spend exceeds request inventory"
         end
       end
-      return spends if spends.present? || RECOVERY.match?(narration)
+      return spends if RECOVERY.match?(narration)
 
-      # Some responses omit structured changes. Infer only unambiguous single-item loss.
       object = narration.match(LOSS)&.[](1)
-      return [] unless object
+      return spends unless object
 
-      matches = carried.select do |item|
-        name = item["name"].to_s.downcase
-        next false if name.blank?
-
-        forms = [ name, name.sub(/а\z/, "у"), name.sub(/я\z/, "ю") ].uniq
-        object.downcase.match?(/\A(?:«)?#{Regexp.union(forms)}(?:»)?(?:\z|\s+(?:в|во|на|под|за|у|около|возле|к|из)\s)/)
-      end
-      return [] unless matches.one?
-
-      [ { "item_id" => matches.first.fetch("id"), "quantity" => 1 } ]
+      inferred = infer_named_losses(object, carried)
+      inferred_by_id = inferred.index_by { |spend| spend.fetch("item_id") }
+      inferred_by_id.merge(spends.index_by { |spend| spend.fetch("item_id") }).values
     end
+
+    def self.infer_named_losses(object, carried)
+      object = object.downcase.squish
+      if ALL_ITEMS.match?(object)
+        return carried.map { |item| { "item_id" => item.fetch("id"), "quantity" => item.fetch("quantity") } }
+      end
+
+      # Each name must resolve to one carried record. A short name such as "ключ"
+      # may match "Серебряный ключ", but only if no other key also matches.
+      items = object.split(/\s+и\s+/).map { |name| resolve_item(name.delete_prefix("«").delete_suffix("»"), carried) }
+      return [] if items.any?(&:nil?) || items.uniq.size != items.size
+
+      items.map { |item| { "item_id" => item.fetch("id"), "quantity" => 1 } }
+    end
+    private_class_method :infer_named_losses
+
+    def self.resolve_item(name, carried)
+      matches = carried.select do |item|
+        name_forms(item["name"]).include?(name) ||
+          (!name.include?(" ") && name_forms(item["name"].to_s.split.last).include?(name))
+      end
+      matches.first if matches.one?
+    end
+    private_class_method :resolve_item
+
+    def self.name_forms(name)
+      base = name.to_s.downcase.squish
+      [ base, base.sub(/а\z/, "у"), base.sub(/я\z/, "ю") ]
+    end
+    private_class_method :name_forms
   end
 end

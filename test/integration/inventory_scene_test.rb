@@ -114,6 +114,20 @@ class InventorySceneTest < ActionDispatch::IntegrationTest
     assert_equal 1, item.reload.quantity
   end
 
+  test "discarding the blueprint and the silver key in the story removes both from the inventory" do
+    @inventory.add_item!(code: "blueprint", name: "Чертёж", template: "document")
+    @inventory.add_item!(code: "silver-key", name: "Серебряный ключ", template: "key")
+    reply = { narration: "Вы швыряете чертёж и ключ на пол, разворачиваетесь и выбегаете наружу.",
+      summary: "Герой выбежал наружу без вещей.", possible: true, requires_exertion: false, health_delta: 0, stamina_delta: 0 }
+    body = JSON.generate(choices: [ { finish_reason: "stop", message: { content: JSON.generate(reply) } } ])
+    provider = Storytelling::DeepseekProvider.new(api_key: "test", transport: ->(_) { Struct.new(:code, :body).new("200", body) })
+    result = Storytelling::Narrator.new(provider: provider).call(command: "Брошу все свои вещи и убегу", game_session: @game)
+    assert_equal "completed", result.status
+    assert_empty @inventory.inventory_items.reload
+    get game_inventory_path
+    assert_select ".inventory-empty"
+  end
+
   test "inventory mutations reject another player's item and a pending turn" do
     foreign = create_game_session.inventory.add_item!(code: "secret", name: "Чужой")
     act_on(foreign, "discard", confirmed: "1")

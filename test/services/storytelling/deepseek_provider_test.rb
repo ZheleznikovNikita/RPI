@@ -22,6 +22,27 @@ class Storytelling::DeepseekProviderTest < ActiveSupport::TestCase
     assert_equal [ valid ], provider.call(payload: payload)["item_spends"]
   end
 
+  test "a narrated plural discard fills in missing spends without guessing ambiguous names" do
+    result = valid_result.merge("narration" => "Вы швыряете чертёж и ключ на пол, разворачиваетесь и выбегаете наружу.",
+      "item_spends" => [ { "item_id" => 3, "quantity" => 1 } ])
+    inventory = [ { "id" => 3, "name" => "Чертёж", "quantity" => 1 }, { "id" => 4, "name" => "Серебряный ключ", "quantity" => 1 } ]
+    provider = Storytelling::DeepseekProvider.new(api_key: "test", transport: ->(_) { reply(result) })
+    assert_equal [ { "item_id" => 3, "quantity" => 1 }, { "item_id" => 4, "quantity" => 1 } ],
+      provider.call(payload: { "inventory" => inventory })["item_spends"]
+    inventory << { "id" => 5, "name" => "Медный ключ", "quantity" => 1 }
+    assert_equal [ { "item_id" => 3, "quantity" => 1 } ], provider.call(payload: { "inventory" => inventory })["item_spends"]
+  end
+
+  test "an explicit discard of all possessions spends whole stacks unless the narration retrieves them" do
+    inventory = [ { "id" => 3, "name" => "Чертёж", "quantity" => 1 }, { "id" => 4, "name" => "Паёк", "quantity" => 3 } ]
+    result = valid_result.merge("narration" => "Вы бросаете все свои вещи на пол и выбегаете наружу.")
+    provider = Storytelling::DeepseekProvider.new(api_key: "test", transport: ->(_) { reply(result) })
+    assert_equal [ { "item_id" => 3, "quantity" => 1 }, { "item_id" => 4, "quantity" => 3 } ],
+      provider.call(payload: { "inventory" => inventory })["item_spends"]
+    result["narration"] = "Вы бросаете все свои вещи на пол, но сразу подбираете их."
+    assert_empty provider.call(payload: { "inventory" => inventory })["item_spends"]
+  end
+
   test "infer a cave scene when the narration moved underground but scene tags are missing or stale" do
     before = { "scene_context" => { "location" => "tower", "time" => "night" } }
     [

@@ -7,7 +7,7 @@ class GameController < ApplicationController
     end
     @opening = @game_session ? { title: @game_session.title, intro: @game_session.opening_scene } : preview_opening
     @story_actions = @game_session ? @game_session.player_actions.completed.includes(:story_turns).to_a : []
-    @inventory_items = @game_session ? @game_session.inventory.inventory_items.order(:name).to_a : []
+    load_inventory(@game_session)
   end
 
   def new
@@ -34,9 +34,28 @@ class GameController < ApplicationController
       head :unauthorized
       return
     end
-    @inventory_items = current_user.game_sessions.active.first&.inventory&.inventory_items&.order(:name)&.to_a || []
+    load_inventory(current_user.active_game_session)
     response.headers["Cache-Control"] = "no-store"
-    render partial: "game/inventory_contents"
+    render partial: "game/inventory_frame"
+  end
+
+  def inventory_action
+    return head :unauthorized unless current_user
+
+    game = current_user.game_sessions.active.find(params[:game_session_id])
+    operation = params[:operation]
+    return inventory_reply("Подтвердите выбрасывание.", :unprocessable_entity) if operation == "discard" && params[:confirmed] != "1"
+
+    game.inventory.act!(item_id: params[:id], operation: operation)
+    Storytelling::LiveUpdates.broadcast(current_user)
+    message = { "use" => "Предмет использован.", "discard" => "Предмет выброшен.", "claim" => "Предмет добавлен в инвентарь." }.fetch(operation)
+    inventory_reply(message, :ok)
+  rescue ActiveRecord::RecordNotFound
+    inventory_reply("Предмет или прохождение изменились.", :not_found)
+  rescue ActiveRecord::RecordInvalid => error
+    inventory_reply(error.record.errors.full_messages.to_sentence, :unprocessable_entity)
+  rescue ActiveRecord::StatementTimeout
+    inventory_reply("Инвентарь обновляется. Попробуйте ещё раз.", :conflict)
   end
 
   def start
@@ -123,6 +142,19 @@ class GameController < ApplicationController
   end
 
   private
+
+  def load_inventory(game)
+    @inventory_game = game
+    items = game ? game.inventory.inventory_items.order(:name, :id).to_a : []
+    @reserve_items, @inventory_items = items.partition(&:reserved?)
+  end
+
+  def inventory_reply(message, status)
+    respond_to do |format|
+      format.json { render json: { message: message }, status: status }
+      format.html { redirect_to game_path, notice: message, status: :see_other }
+    end
+  end
 
   def preview_opening
     index = session[:opening_scene_index]

@@ -1,0 +1,80 @@
+require "application_system_test_case"
+
+class InventorySceneSystemTest < ApplicationSystemTestCase
+  setup do
+    @game = create_game_session
+    @game.inventory.add_item!(code: "potion", name: "Лечебное зелье", template: "potion", description: "Восстанавливает здоровье.")
+    @game.inventory.add_item!(code: "key", name: "Ключ башни", template: "key", description: "Старая гравировка.")
+    @game.update!(health: 65)
+    visit login_path
+    fill_in "Email", with: @game.user.email
+    fill_in "Пароль", with: "Lantern!Orbit7Cedar"
+    click_button "Войти"
+    assert_current_path profile_path
+  end
+
+  test "inventory actions and backdrop are usable at desktop and mobile widths" do
+    [ [ 1280, 900 ], [ 390, 844 ] ].each do |width, height|
+      page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride",
+        width: width, height: height, deviceScaleFactor: 1, mobile: width < 600)
+      visit game_path
+      assert_equal width, page.evaluate_script("window.innerWidth")
+      assert_selector "img[data-scene-background]"
+      assert page.evaluate_async_script(<<~JS)
+        const done = arguments[0];
+        document.querySelector("[data-scene-background]").decode().then(() => done(true), () => done(false));
+      JS
+      find("[data-open-inventory]").click
+      assert_selector "turbo-frame#inventory_contents[complete]"
+      find("summary", text: "Ключ башни").click
+      assert_text "Старая гравировка."
+      assert page.evaluate_script(<<~JS)
+        (() => {
+          const dialog = document.querySelector("dialog[open]");
+          const bounds = dialog.getBoundingClientRect();
+          return bounds.left >= 0 && bounds.right <= innerWidth && dialog.scrollWidth <= dialog.clientWidth + 1;
+        })()
+      JS
+      click_button "Применить к…"
+      assert_field "Команда игрока", with: "Применить «Ключ башни» к "
+      fill_in "Команда игрока", with: ""
+    end
+
+    find("[data-open-inventory]").click
+    find("summary", text: "Лечебное зелье").click
+    click_button "Использовать"
+    assert_text "Предмет использован."
+    assert_no_text "Лечебное зелье"
+    assert_equal 90, @game.reload.health
+    find("summary", text: "Ключ башни").click
+    find("summary", text: "Выбросить…").click
+    assert_text "Выбросить одну единицу?"
+    click_button "Подтвердить"
+    assert_text "Предмет выброшен."
+    assert_no_text "Ключ башни"
+  ensure
+    page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+  end
+
+  test "an accepted story turn changes the picture and reload preserves it" do
+    previous = Rails.configuration.x.narration_provider
+    provider = Object.new
+    def provider.name = "scene-test"
+    def provider.model_identifier = "stub"
+    def provider.call(payload:)
+      { "narration" => "Вы вошли в ночной лес.", "summary" => "Ночной лес", "scene" => { "location" => "forest", "time" => "night" } }
+    end
+    Rails.configuration.x.narration_provider = provider
+    visit game_path
+    assert_selector "turbo-cable-stream-source[connected]", visible: :all
+    fill_in "Команда игрока", with: "Войти в лес"
+    click_button "Отправить"
+    assert_text "Рассказчик готовит ответ"
+    perform_enqueued_jobs
+    assert_selector "img[data-scene-background][src*='forest-night']"
+    refresh
+    assert_selector "img[data-scene-background][src*='forest-night']"
+  ensure
+    Rails.configuration.x.narration_provider = previous
+  end
+end

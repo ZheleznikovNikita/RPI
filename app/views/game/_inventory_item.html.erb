@@ -1,0 +1,28 @@
+<div class="inventory-slot inventory-slot-filled" role="listitem">
+  <details class="inventory-entry">
+    <summary class="inventory-item-summary">
+      <%= render "game/item_icon", item: item %>
+      <strong><%= item.name %></strong><span>× <%= item.quantity %></span>
+    </summary>
+    <p><%= item.description.presence || "Описание отсутствует." %></p>
+    <% url = game_inventory_item_path(item) %>
+    <% form_data = { inventory_action: true } %>
+    <% if item.reserved? %>
+      <%= button_to "Забрать", url, class: "btn btn-secondary", form: { data: form_data },
+        params: { game_session_id: @inventory_game.id, operation: "claim" }, disabled: @inventory_items.size >= Inventory::CAPACITY %>
+    <% else %>
+      <% if item.definition.amount.positive? %>
+        <%= button_to "Использовать", url, class: "btn btn-secondary", form: { data: form_data },
+          params: { game_session_id: @inventory_game.id, operation: "use" } %>
+      <% elsif item.definition.effect == "contextual" %>
+        <button type="button" class="btn btn-secondary" data-apply-item="<%= item.name %>">Применить к…</button>
+      <% end %>
+      <details class="inventory-discard">
+        <summary>Выбросить…</summary>
+        <p>Выбросить одну единицу?</p>
+        <%= button_to "Подтвердить", url, class: "btn btn-secondary", form: { data: form_data },
+          params: { game_session_id: @inventory_game.id, operation: "discard", confirmed: "1" } %>
+      </details>
+    <% end %>
+  </details>
+</div>

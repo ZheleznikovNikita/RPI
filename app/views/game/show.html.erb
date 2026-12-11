@@ -55,10 +55,9 @@
   </div>
   <span class="visually-hidden" role="status" data-music-status></span>
 
-  <section class="scene-card" aria-label="Заглушка изображения сцены">
-    <div class="scene-plate">
-      <span>Здесь будет изображение сцены</span>
-    </div>
+  <section class="scene-card" aria-label="Изображение игровой сцены">
+    <% scene = @game_session&.current_scene || SceneBackgrounds.opening(@opening.fetch(:title)) %>
+    <%= image_tag SceneBackgrounds.select(scene).file, class: "scene-plate scene-image", alt: "", data: { scene_background: true } %>
   </section>
 
   <section class="dialogue-panel" aria-label="Текст истории и ввод команды">
@@ -118,20 +117,8 @@
       <span aria-hidden="true">&times;</span>
     </button>
   </header>
+  <p data-inventory-message role="status" hidden></p>
   <%= turbo_frame_tag :inventory_contents, src: (game_inventory_path if user_signed_in?), loading: :lazy do %>
-  <% if @inventory_items.empty? %>
-    <p class="inventory-empty">Инвентарь пока пуст. Найденные в приключении предметы появятся здесь.</p>
-  <% end %>
-  <div class="inventory-grid" role="list" aria-label="Слоты инвентаря">
-    <% @inventory_items.each do |item| %>
-      <div class="inventory-slot inventory-slot-filled" role="listitem">
-        <strong><%= item.name %></strong><span>× <%= item.quantity %></span>
-        <p><%= item.description %></p>
-      </div>
-    <% end %>
-    <% [9 - @inventory_items.size, 0].max.times do |index| %>
-      <div class="inventory-slot" role="listitem" aria-label="Пустой слот <%= @inventory_items.size + index + 1 %>"></div>
-    <% end %>
-  </div>
+    <%= render "game/inventory_contents" %>
   <% end %>
 </dialog>

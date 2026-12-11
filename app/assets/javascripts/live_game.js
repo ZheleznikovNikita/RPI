@@ -12,6 +12,7 @@
     var gameId = form.querySelector('[name="game_session_id"]').value;
     var sending = false, pending = false, ended = false, typing = false, finishTyping = null;
     var revision = 0, syncing = false, timer, stopped = false;
+    var inventoryRevision;
     var draftKey = form.dataset.draftKey;
     var skip = document.querySelector('[data-skip-typing]');
     function save() {
@@ -103,6 +104,16 @@
         await render(stream);
         var current = document.querySelector('#live-state [data-live-snapshot]');
         if (current) update(current);
+        var scene = document.querySelector('#live-state [data-scene-update]');
+        if (scene) {
+          var backdrop = document.querySelector('[data-scene-background]');
+          if (backdrop.getAttribute('src') !== scene.dataset.sceneUpdate) backdrop.src = scene.dataset.sceneUpdate;
+          if (inventoryRevision !== scene.dataset.inventoryRevision) {
+            inventoryRevision = scene.dataset.inventoryRevision;
+            var inventory = document.querySelector('dialog[open] turbo-frame#inventory_contents[src]');
+            if (inventory && inventory.complete && typeof inventory.reload === 'function') inventory.reload();
+          }
+        }
         var musicScene = document.querySelector('#live-state [data-music-scene]');
         if (musicScene && window.RpiMusic) window.RpiMusic.setScene(Object.assign({}, musicScene.dataset, { musicEnded: String(ended || musicScene.dataset.musicEnded === "true") }));
         var gameOver = document.querySelector('#live-state [data-game-over]');

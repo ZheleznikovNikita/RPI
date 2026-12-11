@@ -53,10 +53,16 @@ module Storytelling
       тяжестей и силовое освобождение требуют requires_exertion=true, даже если
       игрок просит не тратить силы. Разговор, ожидание, осмотр и отдых обычно false.
       Если последствия обнуляют HP, опиши поражение: прохождение завершается.
-      inventory — фактические вещи игрока. Не разрешай применение отсутствующего
-      предмета. Сюжетное применение ключа, инструмента или документа опиши в narration
-      и summary. Не расходуй предметы и не выполняй лечение зельем через сюжет:
-      расходники применяются в инвентаре.
+      inventory — фактические вещи игрока с id и количеством. Не разрешай применять
+      вещь, которой больше нет у игрока, даже если она встречается в history или summary.
+      Можно подобрать её отдельным действием, если она доступна в мире.
+      Для каждого успешного хода верни item_spends — массив объектов {"item_id":12,"quantity":1}
+      для вещей, которые к концу хода покинули рюкзак: бросил и не подобрал, оставил,
+      отдал, сломал или безвозвратно израсходовал. Используй только id из inventory.
+      Например, подкова улетела в кусты: спиши одну. Осмотр, применение ключа или
+      временное извлечение из кармана не списывают вещь, если она осталась у игрока.
+      Когда расхода нет, верни item_spends: []. Не лечи зельем через сюжет:
+      этот эффект выполняется кнопкой в инвентаре.
       Если игрок действительно приобрёл предмет в рамках хода, добавь item_grants
       (до 3 объектов). Укажи только template, name, description, quantity, icon и effect.
       Разрешённые пары template/effect: potion/heal, ration/restore_stamina,
@@ -128,6 +134,11 @@ module Storytelling
       mood = MusicMood.normalize(result["possible"] ? result["music_mood"] : nil, fallback: payload["music_mood"])
       response = { "narration" => text, "summary" => memory, "music_mood" => mood }.merge(changes)
       if result["possible"]
+        begin
+          response["item_spends"] = InventorySpends.from_reply(result["item_spends"], narration: text, inventory: payload["inventory"])
+        rescue ArgumentError
+          raise Error, "invalid_contract"
+        end
         response["item_grants"] = ItemCatalog.grants(result["item_grants"]) if result.key?("item_grants")
         scene = SceneBackgrounds.reply_context(result["scene"], narration: text, previous: payload["scene_context"])
         response["scene"] = scene if scene.present?

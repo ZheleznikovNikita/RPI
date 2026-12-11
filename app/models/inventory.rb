@@ -57,6 +57,14 @@ class Inventory < ApplicationRecord
     end
   end
 
+  # The accepted turn already holds the playthrough lock and transaction.
+  def spend!(value)
+    Storytelling::InventorySpends.parse(value).each do |spend|
+      item = inventory_items.carried.find(spend.fetch("item_id"))
+      remove_item!(code: item.code, quantity: spend.fetch("quantity"))
+    end
+  end
+
   def remove_item!(code:, quantity: 1)
     validate_quantity!(quantity)
     game_session.with_lock do

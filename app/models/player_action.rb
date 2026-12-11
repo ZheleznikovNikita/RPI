@@ -35,6 +35,7 @@ class PlayerAction < ApplicationRecord
       update!(status: :completed)
       game_session.add_summary!(content: summary, through_position: position)
       if source.response_payload["possible"] != false
+        game_session.inventory.spend!(source.response_payload["item_spends"])
         game_session.inventory.award!(source.response_payload["item_grants"])
         scene_tags = SceneBackgrounds.normalize(source.response_payload["scene"])
         if scene_tags.present?

@@ -11,6 +11,17 @@ class Storytelling::DeepseekProviderTest < ActiveSupport::TestCase
     { "possible" => true, "narration" => "Страж ждёт ответа.", "summary" => "Путник встретил стража.", "health_delta" => 0, "stamina_delta" => 0, "requires_exertion" => false }
   end
 
+  test "an inventory spend must refer to a carried item and a valid quantity" do
+    payload = { "inventory" => [ { "id" => 8, "name" => "Подкова", "quantity" => 1 } ] }
+    valid = { "item_id" => 8, "quantity" => 1 }
+    [ valid.merge("item_id" => 9), valid.merge("quantity" => 2), valid.merge("quantity" => "1") ].each do |spend|
+      provider = Storytelling::DeepseekProvider.new(api_key: "test", transport: ->(_) { reply(valid_result.merge("item_spends" => [ spend ])) })
+      assert_equal "invalid_contract", assert_raises(Storytelling::DeepseekProvider::Error) { provider.call(payload: payload) }.diagnostic_code
+    end
+    provider = Storytelling::DeepseekProvider.new(api_key: "test", transport: ->(_) { reply(valid_result.merge("item_spends" => [ valid ])) })
+    assert_equal [ valid ], provider.call(payload: payload)["item_spends"]
+  end
+
   test "infer a cave scene when the narration moved underground but scene tags are missing or stale" do
     before = { "scene_context" => { "location" => "tower", "time" => "night" } }
     [

@@ -74,6 +74,46 @@ class InventorySceneTest < ActionDispatch::IntegrationTest
     assert_not InventoryItem.exists?(item.id)
   end
 
+  test "narrated loss removes the horseshoe before the next request while inspection keeps it" do
+    item = @inventory.add_item!(code: "horseshoe", name: "Подкова", template: "key")
+    inventories = []
+    provider = Storytelling::DeepseekProvider.new(api_key: "test", transport: lambda do |body|
+      inventory = JSON.parse(body.fetch(:messages).last.fetch(:content)).fetch("inventory")
+      inventories << inventory
+      narration = case inventories.size
+      when 1 then "Вы осматриваете подкову и кладёте её обратно в карман."
+      when 2 then "Вы бросаете подкову в траву у реки. Разворачиваетесь и шагаете прочь."
+      else "Действие невозможно. Подковы больше нет в рюкзаке."
+      end
+      result = { possible: inventories.size < 3, narration: narration, summary: "Герой у реки.",
+        requires_exertion: false, health_delta: 0, stamina_delta: 0, item_spends: [] }
+      envelope = JSON.generate(choices: [ { finish_reason: "stop", message: { content: JSON.generate(result) } } ])
+      Struct.new(:code, :body).new("200", envelope)
+    end)
+    narrator = Storytelling::Narrator.new(provider: provider)
+    narrator.call(command: "Осмотреть подкову", game_session: @game)
+    assert InventoryItem.exists?(item.id)
+
+    narrator.call(command: "Бросить подкову в траву", game_session: @game)
+    assert_not InventoryItem.exists?(item.id)
+    assert_equal [ { "item_id" => item.id, "quantity" => 1 } ], @game.ai_requests.last.response_payload["item_spends"]
+    get game_inventory_path
+    assert_no_match "Подкова", response.body
+
+    result = narrator.call(command: "Снова бросить подкову", game_session: @game)
+    assert_equal [ [ item.id ], [ item.id ], [] ], inventories.map { |inventory| inventory.pluck("id") }
+    assert_match "Подковы больше нет", result.text
+  end
+
+  test "structured spending removes only the requested quantity and applies once on replay" do
+    item = @inventory.add_item!(code: "stones", name: "Камень", quantity: 2)
+    action = @game.submit_action!(command: "Бросить камень")
+    request = successful_request(action, response: { "narration" => "Камень упал в воду.",
+      "item_spends" => [ { "item_id" => item.id, "quantity" => 1 } ] })
+    2.times { action.complete!(request: request, summary: "Камень утонул") }
+    assert_equal 1, item.reload.quantity
+  end
+
   test "inventory mutations reject another player's item and a pending turn" do
     foreign = create_game_session.inventory.add_item!(code: "secret", name: "Чужой")
     act_on(foreign, "discard", confirmed: "1")

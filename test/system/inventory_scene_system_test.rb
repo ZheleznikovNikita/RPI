@@ -78,4 +78,30 @@ class InventorySceneSystemTest < ApplicationSystemTestCase
   ensure
     Rails.configuration.x.narration_provider = previous
   end
+
+  test "an open inventory refreshes when a completed story turn spends a carried item" do
+    previous = Rails.configuration.x.narration_provider
+    item = @game.inventory.add_item!(code: "horseshoe", name: "Подкова", template: "key")
+    provider = Object.new
+    provider.define_singleton_method(:name) { "test-spending" }
+    provider.define_singleton_method(:model_identifier) { "test" }
+    provider.define_singleton_method(:call) do |payload:|
+      { "narration" => "Подкова улетела в кусты.", "summary" => "Герой выбросил подкову.",
+        "item_spends" => [ { "item_id" => item.id, "quantity" => 1 } ] }
+    end
+    Rails.configuration.x.narration_provider = provider
+    visit game_path
+    assert_selector "turbo-cable-stream-source[connected]", visible: :all
+    fill_in "Команда игрока", with: "Бросить подкову в кусты"
+    click_button "Отправить"
+    assert_text "Рассказчик готовит ответ"
+    find("[data-open-inventory]").click
+    within("#inventory-dialog") { assert_text "Подкова" }
+
+    perform_enqueued_jobs
+    within("#inventory-dialog") { assert_no_text "Подкова" }
+    assert_not InventoryItem.exists?(item.id)
+  ensure
+    Rails.configuration.x.narration_provider = previous
+  end
 end

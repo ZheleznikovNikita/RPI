@@ -1069,7 +1069,13 @@ h1 {
 .inventory-slot-filled { display: flex; flex-direction: column; gap: 8px; aspect-ratio: auto; min-height: 110px; max-height: 180px; overflow: auto; overflow-wrap: anywhere; font: 0.78rem/1.5 Arial, Helvetica, sans-serif; }
 .inventory-slot-filled p { margin: 0; }
 
-.game-screen .scene-image { display: block; padding: 0; object-fit: cover; }
+.game-screen .scene-image {
+  display: block;
+  padding: 0;
+  object-fit: scale-down;
+  object-position: center;
+  background: #261b16;
+}
 .inventory-dialog { width: min(620px, calc(100vw - 24px)); }
 .inventory-dialog .inventory-grid { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
 .inventory-dialog .inventory-slot-filled { min-height: 0; max-height: none; overflow: visible; font-size: 0.875rem; }
